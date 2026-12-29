@@ -1,0 +1,96 @@
+# Puhangu spotid.
+# station = lähim Ilmateenistuse tuulejaam (nimi täpselt nagu observations.php feedis).
+# backup_stations = järgmised lähimad, juhuks kui põhijaam andmeid ei saada.
+# wave: true = lainesõidukoht, kogutakse ka laineennustus.
+# good_dirs: [[alates, kuni], ...] = sobivad tuulesuunad kraadides (kust tuul puhub, päripäeva).
+# best_dirs: sama kujuga, parim suund (kui on).
+#   0 = põhi, 90 = ida, 180 = lõuna, 225 = edel, 270 = lääs, 315 = loe.
+# Uue spoti lähimad jaamad: python collect.py --nearest LAT LON
+
+spots:
+  - name: Pirita
+    lat: 59.472564
+    lon: 24.825119
+    station: Pirita            # 0.5 km
+    good_dirs: [[250, 290], [20, 70]]   # lääs; kirre
+    backup_stations: [Rohuneeme, Tallinn-Harku]
+
+  - name: Laulasmaa
+    lat: 59.374323
+    lon: 24.223534
+    station: Paldiski (Põhjasadam)   # 10.3 km
+    good_dirs: [[250, 340]]    # lääs kuni loe
+    best_dirs: [[300, 340]]    # loe
+    backup_stations: [Pakri, Tilgu]
+
+  - name: Vääna-Jõesuu
+    lat: 59.425806
+    lon: 24.335778
+    station: Tilgu             # 9.2 km
+    wave: true
+    good_dirs: [[235, 275]]    # lääneedel kuni lääs
+    backup_stations: [Pakri, Tallinn-Harku]   # Pakri on samuti hea võrdlus
+
+  - name: Ristna
+    lat: 58.942502
+    lon: 22.047847
+    station: Ristna            # 2.6 km
+    wave: true
+    good_dirs: [[190, 235]]      # lõunaedel kuni edel
+    backup_stations: [Kõrgessaare]
+
+  - name: Pärnu
+    lat: 58.371429
+    lon: 24.497200
+    station: Pärnu             # 1.6 km
+    good_dirs: [[190, 250]]      # otse randa (rand vaatab edelasse)
+    backup_stations: [Häädemeeste, Kihnu]
+
+  - name: Rohuküla
+    lat: 58.910851
+    lon: 23.418772
+    station: Haapsalu sadam    # 8.1 km
+    good_dirs: [[170, 235]]      # lõuna kuni edel
+    backup_stations: [Haapsalu, Heltermaa]
+
+  # Lisatud 27.11.2026 (koordinaadid kasutajalt). Lainesõidu info ja head suunad veel teadmata.
+  - name: Võsu
+    lat: 59.583136
+    lon: 25.958763
+    station: Loksa
+    backup_stations: [Kunda]
+  - name: Püünsi
+    lat: 59.553518
+    lon: 24.786809
+    station: Rohuneeme
+    backup_stations: [Pirita]
+  - name: Kakumäe sadam
+    lat: 59.452982
+    lon: 24.619088
+    station: Tilgu
+    backup_stations: [Tallinn-Harku, Pirita]
+  - name: Stroomi
+    lat: 59.437898
+    lon: 24.677306
+    station: Pirita
+    backup_stations: [Tallinn-Harku, Tilgu]
+  - name: Kakumäe rand
+    lat: 59.449344
+    lon: 24.569439
+    station: Tilgu
+    backup_stations: [Tallinn-Harku]
+  - name: Lohusalu
+    lat: 59.401495
+    lon: 24.211782
+    station: Pakri
+    backup_stations: [Paldiski (Põhjasadam)]
+  - name: Keibu
+    lat: 59.250036
+    lon: 23.733242
+    station: Dirhami
+    backup_stations: [Paldiski (Põhjasadam)]
+  - name: Nõva
+    lat: 59.231575
+    lon: 23.598060
+    station: Dirhami
+    backup_stations: [Osmussaare]
