@@ -23,7 +23,7 @@ const SPORT_TEMPLATES = [
 const defaultSports = () => SPORT_TEMPLATES.map(([group, id, name, on, wave, gear]) => ({
   group, id, name, on, wave, gear: gear.map(([n, a, b]) => ({ name: n, min: a / KN, max: b / KN })),
 }));
-const DEFAULTS = { theme: 'auto', palette: 'soft', unit: 'kn', sports: defaultSports(), favs: [], useDirs: true, waveMin: 0.8, perMin: 4, alarms: [], custom: [] };
+const DEFAULTS = { theme: 'auto', palette: 'classic', unit: 'ms', sports: defaultSports(), favs: [], useDirs: true, waveMin: 0.8, perMin: 4, alarms: [], custom: [] };
 
 let DATA = null;
 let S = loadSettings();
@@ -44,8 +44,8 @@ function loadSettings() {
 /* Teema: auto = telefoni seade, muidu hele/tume. */
 const darkMQ = window.matchMedia('(prefers-color-scheme: dark)');
 function applyPalette() {
-  WIND_STOPS = PALETTES[S.palette] || PALETTES.soft;
-  document.documentElement.dataset.palette = S.palette || 'soft';
+  WIND_STOPS = PALETTES[S.palette] || PALETTES.classic;
+  document.documentElement.dataset.palette = S.palette || 'classic';
   // Kaardil algab skaala tumesinisest (nõrk tuul ei tohi valge olla, muidu kaarti ei näe).
   const deep = S.palette === 'vivid' ? [[0, '#1E3A8A'], [4, '#1D4ED8']] : S.palette === 'classic' ? [[0, '#3A4FB0'], [4, '#3F7FD9']] : [[0, '#41557F'], [4, '#6B8CC0']];
   const mapStops = [...deep, ...WIND_STOPS.filter(([kn]) => kn > 4)];
@@ -1215,7 +1215,7 @@ function renderProfile() {
     </section>
     <section class="form">
       <h3>Tuule värvid</h3>
-      <div class="seg" role="group" aria-label="Tuule värvid">${[['classic', 'Klassikaline'], ['vivid', 'Erk'], ['soft', 'Pehme']].map(([k, l]) => `<button data-act="palette" data-v="${k}" aria-pressed="${(S.palette || 'soft') === k}">${l}</button>`).join('')}</div>
+      <div class="seg" role="group" aria-label="Tuule värvid">${[['classic', 'Klassikaline'], ['vivid', 'Erk'], ['soft', 'Pehme']].map(([k, l]) => `<button data-act="palette" data-v="${k}" aria-pressed="${(S.palette || 'classic') === k}">${l}</button>`).join('')}</div>
       <div class="palbar" style="background:linear-gradient(90deg,${WIND_STOPS.map(([kn, h]) => `${h} ${Math.min(100, Math.round(kn / 44 * 100))}%`).join(',')})"></div>
     </section>
     <section class="form">

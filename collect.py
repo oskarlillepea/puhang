@@ -191,7 +191,7 @@ def keep(run, valid, have=FORECAST_HOURS):
         return True
     if lead <= EXTENDED_HOURS:
         return run.hour in LONG_RUNS or have <= SHORT_HOURS
-    return run.hour in EXTENDED_RUNS or have <= EXTENDED_HOURS
+    return run.hour in EXTENDED_RUNS or have <= EXTENDED_HOURS + 24  # varu: 7 päeva loetakse küsimise ajast
 
 
 def fetch(base, spot, runs, variables, now, have):

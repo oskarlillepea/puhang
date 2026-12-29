@@ -82,19 +82,21 @@ def latest_series(db, table, spot, cols, axis_index, n):
     """Iga mudeli viimane arvutus -> {mudel: {run, väli: [väärtused ajateljel]}}.
 
     Vahepealsetest arvutustest (06, 18 jne) salvestame ainult 3 päeva, seega
-    tunnid pärast viimase arvutuse lõppu täidame eelmiste arvutustega."""
+    tunnid, mida viimases arvutuses pole, täidame eelmiste arvutustega."""
     out = {}
     runs = db.execute(f"SELECT model, MAX(model_run) run FROM {table} WHERE spot=? GROUP BY model",
                       (spot,)).fetchall()
     for r in runs:
-        rows, end = [], ""
+        rows, seen, first = [], set(), ""
         oldest = iso(parse(r["run"]) - timedelta(hours=FILL_HOURS))
         for q in db.execute(f"SELECT DISTINCT model_run FROM {table} WHERE spot=? AND model=? "
                             "AND model_run>=? ORDER BY model_run DESC", (spot, r["model"], oldest)).fetchall():
-            more = db.execute(f"SELECT * FROM {table} WHERE spot=? AND model=? AND model_run=? "
-                              "AND valid_time>?", (spot, r["model"], q["model_run"], end)).fetchall()
+            more = [x for x in db.execute(f"SELECT * FROM {table} WHERE spot=? AND model=? AND model_run=? "
+                                          "AND valid_time>?", (spot, r["model"], q["model_run"], first))
+                    if x["valid_time"] not in seen]
             rows += more
-            end = max([end] + [x["valid_time"] for x in more])
+            seen.update(x["valid_time"] for x in more)
+            first = first or min((x["valid_time"] for x in more), default="")
         series = {k: [None] * n for k in cols}
         for row in rows:
             i = axis_index.get(row["valid_time"])
