@@ -1,0 +1,145 @@
+name: Kogu andmed
+
+on:
+  schedule:
+    # GitHub jätab ajastatud käivitusi sageli vahele, seepärast proovime kolm korda
+    # tunnis. Kui andmed on alla 45 minuti vanad, lõpetab töö kohe.
+    - cron: "9,29,49 * * * *"
+  push:                    # failide üleslaadimisel avaldame äpi kohe uuesti
+    branches: [main]
+  workflow_dispatch:       # käsitsi käivitamise nupp Actions lehel
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Kaardi ruudustikud ja päev varem tehtud ennustused eelmisest korrast
+      # (failide vanus säilib, nii küsitakse uuesti ainult aegunud).
+      - name: Too eelmise korra failid
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            site/grid-*.json
+            data/eelmine_paev.json
+            data/viimane.txt
+          key: failid-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: failid-
+
+      - name: Kas on vaja uuendada
+        id: vaja
+        run: |
+          jah=true
+          if [ "${{ github.event_name }}" = "schedule" ] && [ -f data/viimane.txt ]; then
+            vanus=$(( $(date +%s) - $(cat data/viimane.txt) ))
+            echo "Andmed on $((vanus / 60)) minutit vanad"
+            if [ "$vanus" -lt 2700 ]; then jah=false; fi
+          fi
+          echo "jah=$jah" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v5
+        if: steps.vaja.outputs.jah == 'true'
+        with:
+          python-version: "3.12"
+
+      - run: pip install -r requirements.txt
+        if: steps.vaja.outputs.jah == 'true'
+
+      # Andmebaas on GitHub Releases all, iga kuu oma release "data-AAAA-KK".
+      - name: Too selle kuu andmebaas
+        if: steps.vaja.outputs.jah == 'true'
+        run: |
+          M=$(date -u +%Y-%m)
+          echo "M=$M" >> "$GITHUB_ENV"
+          mkdir -p data
+          if gh release view "data-$M" > /dev/null 2>&1; then
+            # Release on olemas: fail PEAB tulema, muidu kirjutaksime kuu andmed üle.
+            gh release download "data-$M" -p "puhang-$M.db.gz" -D data
+            gunzip -f "data/puhang-$M.db.gz"
+          else
+            echo "Uus kuu, alustan tühjast andmebaasist"
+          fi
+
+      # Ainult lugemiseks: täpsus vaatab 30 päeva tagasi.
+      - name: Too eelmise kuu andmebaas
+        if: steps.vaja.outputs.jah == 'true'
+        continue-on-error: true
+        run: |
+          E=$(date -u -d "$(date -u +%Y-%m-01) -1 day" +%Y-%m)
+          gh release download "data-$E" -p "puhang-$E.db.gz" -D data
+          gunzip -f "data/puhang-$E.db.gz"
+
+      - run: python collect.py
+        if: steps.vaja.outputs.jah == 'true'
+
+      - name: Salvesta andmebaas
+        if: steps.vaja.outputs.jah == 'true'
+        run: |
+          gzip -kf "data/puhang-$M.db"
+          if ! gh release view "data-$M" > /dev/null 2>&1; then
+            gh release create "data-$M" --title "Andmed $M" \
+              --notes "Puhangu andmed. Uueneb iga tund. Lahti pakkimine: topeltklõps .gz failil."
+          fi
+          gh release upload "data-$M" "data/puhang-$M.db.gz" --clobber
+          # Kord päevas varukoopia, juhuks kui põhifail peaks kaduma.
+          if [ "$(date -u +%H)" = "00" ]; then
+            cp "data/puhang-$M.db.gz" "data/puhang-$M-varukoopia.db.gz"
+            gh release upload "data-$M" "data/puhang-$M-varukoopia.db.gz" --clobber
+          fi
+
+      # ----- Äpp -----
+      - name: Täpsuse andmed
+        if: steps.vaja.outputs.jah == 'true'
+        continue-on-error: true
+        run: python accuracy.py
+
+      - name: Äpi andmefail
+        if: steps.vaja.outputs.jah == 'true'
+        run: python export.py
+
+      - name: Kaardi ruudustikud
+        if: steps.vaja.outputs.jah == 'true'
+        continue-on-error: true
+        run: |
+          python mapgrid.py
+          date +%s > data/viimane.txt
+
+      - name: Jäta failid järgmiseks korraks alles
+        if: steps.vaja.outputs.jah == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            site/grid-*.json
+            data/eelmine_paev.json
+            data/viimane.txt
+          key: failid-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - uses: actions/configure-pages@v5
+        if: steps.vaja.outputs.jah == 'true'
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.vaja.outputs.jah == 'true'
+        with:
+          path: site
+
+      - name: Avalda äpp
+        id: deploy
+        if: steps.vaja.outputs.jah == 'true'
+        uses: actions/deploy-pages@v4
