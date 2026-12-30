@@ -976,10 +976,10 @@ function renderMap() {
       let num = fw(v);
       if (sel && windy) {
         const w = spotVal(s, 'wind', i).v, gu = spotVal(s, 'gust', i).v;
-        if (w != null) num = `${fw(w)}${gu != null && fw(gu) !== fw(w) ? `–${fw(gu)}` : ''} <small>${U()}</small>`;
+        if (w != null) num = `${fw(w)}${gu != null && fw(gu) !== fw(w) ? `–${fw(gu)}` : ''} <small>${U()}</small>${d != null ? ` <small>${Math.round(d) % 360}°</small>` : ''}`;
       }
       const html = `<div class="pin${sel ? ' sel' : ''}"><div class="lab">${windy ? arrow(d, 12, '#0E1A24') : ''}${windy ? num : fmtLayer(view.mapLayer, v).replace(/ <small>.*<\/small>/, '')}</div><div class="dot"></div></div>`;
-      L.marker([s.lat, s.lon], { icon: L.divIcon({ html, className: '', iconSize: [sel ? 120 : 60, 44], iconAnchor: [sel ? 60 : 30, 44] }), title: s.name, keyboard: true, zIndexOffset: sel ? 1000 : 0 })
+      L.marker([s.lat, s.lon], { icon: L.divIcon({ html, className: '', iconSize: [sel ? 160 : 60, 44], iconAnchor: [sel ? 80 : 30, 44] }), title: s.name, keyboard: true, zIndexOffset: sel ? 1000 : 0 })
         .on('click', (e) => { L.DomEvent.stopPropagation(e); view.mapSpot = s.name; view.pick = null; drawPins(); drawSheet(); })
         .addTo(layer);
     }
@@ -1017,7 +1017,7 @@ function renderMap() {
     el.innerHTML = `
       <div class="sheet">
         <div class="row"><div class="nm sg">${esc(s.name)}</div><div style="display:flex;gap:8px;align-items:center">${pill(st)}<button class="x" data-act="closesheet" aria-label="Sulge">×</button></div></div>
-        <div style="font-size:15px">${arrow(wv.d, 13, '#0E1A24')} <b>${fw(wv.v)}${gv.v != null && fw(gv.v) !== fw(wv.v) ? `–${fw(gv.v)}` : ''} ${U()}</b> · ${dirFrom(wv.d)}</div>
+        <div style="font-size:15px">${arrow(wv.d, 13, '#0E1A24')} <b>${fw(wv.v)}${gv.v != null && fw(gv.v) !== fw(wv.v) ? `–${fw(gv.v)}` : ''} ${U()}</b> · ${dirFrom(wv.d)}${wv.d != null ? ` · ${Math.round(wv.d) % 360}°` : ''}</div>
         <a class="dk" href="#/spot/${encodeURIComponent(s.name)}">Ava ennustus</a>
       </div>`;
   };
