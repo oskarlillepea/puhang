@@ -473,10 +473,12 @@ function spotMiniMap(spot, n) {
   const rad = n.d * RAD, sp = 0.15 + Math.pow(Math.min(n.w, 25) / 25, 1.3) * 4;
   const vx = -Math.sin(rad) * sp, vy = Math.cos(rad) * sp;             // tuul puhub suunast d -> d+180
   const P = Array.from({ length: Math.round(cv.width * cv.height / 900) }, () => ({ x: Math.random() * cv.width, y: Math.random() * cv.height, a: Math.random() * 60 }));
-  const loop = () => {
+  let tick = 0;
+  const loop = (now = 0) => {
     view.spotRaf = requestAnimationFrame(loop);
-    if (document.hidden) return;
-    ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = 'rgba(0,0,0,.14)'; ctx.fillRect(0, 0, cv.width, cv.height);
+    if (document.hidden || now - tick < 30) return;
+    tick = now;
+    ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = 'rgba(0,0,0,.10)'; ctx.fillRect(0, 0, cv.width, cv.height);
     ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 1 + Math.min(n.w, 20) / 20; ctx.beginPath();
     for (const q of P) {
       ctx.moveTo(q.x, q.y); q.x += vx; q.y += vy; ctx.lineTo(q.x, q.y); q.a++;
@@ -904,7 +906,7 @@ function renderMap() {
   const size = () => {
     const el = document.getElementById('map');
     for (const cv of [field, parts]) { cv.width = el.clientWidth; cv.height = el.clientHeight; cv.style.width = el.clientWidth + 'px'; cv.style.height = el.clientHeight + 'px'; }
-    P = Array.from({ length: Math.round(parts.width * parts.height / 650) }, () => ({ x: Math.random() * parts.width, y: Math.random() * parts.height, a: Math.random() * 80 }));
+    P = Array.from({ length: Math.round(parts.width * parts.height / 380) }, () => ({ x: Math.random() * parts.width, y: Math.random() * parts.height, a: Math.random() * 80 }));
   };
   const drawField = () => {
     const g = layerGrid(), layer = view.mapLayer, ctx = field.getContext('2d');
@@ -935,20 +937,23 @@ function renderMap() {
     pctx.clearRect(0, 0, parts.width, parts.height);
   };
   const light = !isDark();
-  const loop = () => {
+  let tick = 0;
+  const loop = (now = 0) => {
     raf = requestAnimationFrame(loop);
+    if (now - tick < 30) return;                 // u 30 sammu sekundis igal ekraanil (muidu on 120 Hz telefonis topelt kiirus)
+    tick = now;
     const g = grids[view.mapModel];
     if (!g || !g.u || document.hidden) return;
     const W = parts.width, H = parts.height;
     if (view.mapLayer !== 'wind' && view.mapLayer !== 'gust') { if (!pctx.cleared) { pctx.clearRect(0, 0, W, H); pctx.cleared = true; } return; }
     pctx.cleared = false;
     pctx.globalCompositeOperation = 'destination-out';
-    pctx.fillStyle = light ? 'rgba(0,0,0,0.16)' : 'rgba(0,0,0,0.10)'; pctx.fillRect(0, 0, W, H);
+    pctx.fillStyle = 'rgba(0,0,0,0.08)'; pctx.fillRect(0, 0, W, H);
     pctx.globalCompositeOperation = 'source-over';
     pctx.strokeStyle = light ? 'rgba(16,52,78,0.62)' : 'rgba(255,255,255,0.9)';
     pctx.lineWidth = 1.1; pctx.beginPath();
     // sisse suumides kiireneb vähem (muidu lähedalt vaadates tormavad jooned liiga kiiresti)
-    const k = 0.08 * Math.pow(1.1, map.getZoom() - 7);
+    const k = 0.055 * Math.pow(1.1, map.getZoom() - 7);
     for (const q of P) {
       const ll = map.containerPointToLatLng([q.x, q.y]);
       const u = samp(g, grids.wide, 'u', ll.lat, ll.lng), v = samp(g, grids.wide, 'v', ll.lat, ll.lng);
