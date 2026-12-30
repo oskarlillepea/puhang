@@ -670,3 +670,26 @@ body { font-feature-settings: 'tnum' 1; letter-spacing: -0.01em; }
 .pin.sel .lab small { font-size: 11px; font-weight: 500; opacity: .7; }
 [data-theme="dark"] .sheet .arr path { stroke: var(--ink); }
 .small a { color: inherit; }
+
+/* kaart: oma aluskaart (rannajoon, teed, linnad) */
+.mapwrap, .mapwrap #map, .mapwrap .leaflet-container { background: #F4F6F7 !important; }
+.mapwrap[data-layer="wave"] #map { background: #DCE9F5 !important; }
+[data-theme="dark"] .mapwrap, [data-theme="dark"] .mapwrap #map { background: #12161C !important; }
+.mapwrap .leaflet-tile-pane { opacity: .45; mix-blend-mode: multiply; }
+.mapwrap .mono, .mapwrap:not([data-layer="rain"]) .mono { filter: grayscale(1) contrast(1.2); }
+[data-theme="dark"] .mapwrap .leaflet-tile-pane, [data-theme="dark"] .mapwrap:not([data-layer="rain"]) .leaflet-tile-pane { opacity: .3; mix-blend-mode: screen; }
+[data-theme="dark"] .mapwrap .mono, [data-theme="dark"] .mapwrap:not([data-layer="rain"]) .mono, [data-theme="dark"] .mapwrap[data-layer="rain"] .mono { filter: grayscale(1) invert(1) contrast(1.3); }
+[data-theme="dark"] .mapwrap:not([data-layer="rain"]) .leaflet-field-pane { z-index: 150 !important; opacity: .8; }
+.mapwrap[data-layer="wave"] .leaflet-tile-pane { display: none; }
+.plc { position: absolute; transform: translate(-50%, -50%); font: 500 11px var(--font); color: #2A333C; white-space: nowrap; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+.plc.big { font-size: 14px; color: #0B1220; }
+[data-theme="dark"] .plc { color: #C9D2DB; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+[data-theme="dark"] .plc.big { color: #fff; }
+.mapwrap .leaflet-top.leaflet-left { top: calc(66px + env(safe-area-inset-top)); left: 2px; }
+.mapwrap .leaflet-control-zoom { border: none; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.mapwrap .leaflet-control-zoom a { background: #fff; color: var(--ink); border-color: #E5E9ED; }
+[data-theme="dark"] .mapwrap .leaflet-control-zoom a { background: #161A20; border-color: var(--line); }
+.pick .pb, [data-theme="dark"] .pick .pb { flex-wrap: wrap; max-width: 140px; justify-content: center; gap: 1px 6px; background: #fff; color: #0E1A24; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.pick .pb small, .pick .pb em, [data-theme="dark"] .pick .pb small, [data-theme="dark"] .pick .pb em { color: #56636F; }
+.pick .pb i { flex-basis: 100%; text-align: center; font: 400 11px var(--font); color: #6B7580; }
+[data-theme="dark"] .pick .pb .arr path { stroke: #0E1A24; }

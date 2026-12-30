@@ -69,3 +69,8 @@ Hoia lahendused lihtsad.
 - `mapgrid.py` kirjutab `site/grid-{best,ecmwf,icon,gfs,sea}.json` (Eesti ümbrus, tihe) ja `grid-{wide,seawide}.json` (Läänemeri 53–66°N, 9–31°E, ~50 km). Kaart kasutab laia ala seal, kus tihedat pole. Äpi kaart loeb ainult neid faile – telefonid ei küsi Open-Meteost otse (tasuta limiit ~10 000 punkti-päringut päevas).
 - Uuendab ainult kui fail on vanem kui 5 h (`--force` sunnib). Mudelite vahel 15 s paus, muidu Open-Meteo 429.
 - GitHub Actionsis hoiab failid käivituste vahel alles `actions/cache`.
+
+## Kaardi aluskiht (30.12.2026)
+- Kaart on Windguru moodi: valgest algav värviskaala (tumedas režiimis tumesinisest), tume rannajoon, järved, suured teed, linnanimed, tumedad tuulekriipsud.
+- Rannajoon tuleb failist `site/rand.json` (OSM + Natural Earth), selle teeb `tools/rannajoon.py`. Faili pole vaja iga päev uuendada.
+- OSM-i tänavakaart laetakse suurel kaardil alles suumist 11.

@@ -43,21 +43,23 @@ function loadSettings() {
 }
 /* Teema: auto = telefoni seade, muidu hele/tume. */
 const darkMQ = window.matchMedia('(prefers-color-scheme: dark)');
+const isDark = () => (S.theme === 'auto' || !S.theme ? darkMQ.matches : S.theme === 'dark');
 function applyPalette() {
   WIND_STOPS = PALETTES[S.palette] || PALETTES.classic;
   document.documentElement.dataset.palette = S.palette || 'classic';
-  // Kaardil algab skaala tumesinisest (nõrk tuul ei tohi valge olla, muidu kaarti ei näe).
+  // Heledal kaardil algab skaala valgest (kaarti hoiavad koos rannajooned), tumedal tumesinisest, et nõrk tuul ei pimestaks.
   const deep = S.palette === 'vivid' ? [[0, '#1E3A8A'], [4, '#1D4ED8']] : S.palette === 'classic' ? [[0, '#3A4FB0'], [4, '#3F7FD9']] : [[0, '#41557F'], [4, '#6B8CC0']];
-  const mapStops = [...deep, ...WIND_STOPS.filter(([kn]) => kn > 4)];
+  const mapStops = isDark() ? [...deep, ...WIND_STOPS.filter(([kn]) => kn > 4)] : WIND_STOPS;
   if (typeof LAYERS !== 'undefined') LAYERS.wind.stops = LAYERS.gust.stops = mapStops.map(([kn, h]) => [kn, hex(h)]);
 }
 function applyTheme() {
-  const t = S.theme === 'auto' || !S.theme ? (darkMQ.matches ? 'dark' : 'light') : S.theme;
+  const t = isDark() ? 'dark' : 'light';
   document.documentElement.dataset.theme = t;
   const m = document.querySelector('meta[name="theme-color"]');
   if (m) m.content = t === 'dark' ? '#0E1116' : '#EAF2F7';
+  applyPalette();
 }
-darkMQ.addEventListener('change', applyTheme);
+darkMQ.addEventListener('change', () => { applyTheme(); if (map) route(); });
 function save() { try { localStorage.setItem('puhang-settings', JSON.stringify(S)); } catch (e) { /* ignore */ } }
 
 /* ---------- abifunktsioonid ---------- */
@@ -462,6 +464,7 @@ function spotMiniMap(spot, n) {
   m.setView([spot.lat, spot.lon], 12);
   L.marker([spot.lat, spot.lon], { icon: L.divIcon({ html: '<div class="sm-pin"></div>', className: '', iconSize: [16, 16], iconAnchor: [8, 8] }), interactive: false }).addTo(m);
   view.spotMap = m;
+  addGeo(m, false).catch(() => {});
   const cv = document.getElementById('swind'), box = cv.parentElement;
   cv.width = box.clientWidth; cv.height = box.clientHeight;
   const ctx = cv.getContext('2d');
@@ -757,7 +760,13 @@ const wideGrid = (wave) => (wave ? grids.seawide : grids.wide);
 /** Eesti tihe ruudustik, väljaspool seda Läänemere lai ruudustik. */
 function samp(g, wide, field, lat, lon, fill = false) {
   const v = g ? sampleG(g, field, gT(g), lat, lon, fill) : null;
-  return v != null || !wide ? v : sampleG(wide, field, gT(wide), lat, lon, fill);
+  if (v == null) return wide ? sampleG(wide, field, gT(wide), lat, lon, fill) : null;
+  if (!wide) return v;
+  // tiheda ruudustiku serval läheb väärtus sujuvalt laiaks üle (0,8 kraadi), muidu jääks kaardile sirge värviserv
+  const G = g.grid, e = Math.min(lat - G.lat0, G.lat0 + (G.nlat - 1) * G.dlat - lat, (lon - G.lon0) / 2, (G.lon0 + (G.nlon - 1) * G.dlon - lon) / 2);
+  if (e >= 0.8) return v;
+  const o = sampleG(wide, field, gT(wide), lat, lon, fill), k = Math.max(0, e / 0.8);
+  return o == null ? v : v * k + o * (1 - k);
 }
 
 function spotVal(s, layer, i) {
@@ -770,6 +779,70 @@ function spotVal(s, layer, i) {
   if (layer === 'rain') return { v: src.p[i], d: src.d[i] };
   const q = seaMean(s, i);
   return { v: q ? q.h : null, d: q ? q.dir : null };
+}
+
+/* Aluskaart: rannajoon, järved, suuremad teed ja linnad failist rand.json (vt tools/rannajoon.py). */
+let geoP = null;
+function loadGeo() {
+  geoP = geoP || fetch('rand.json?v=3').then((r) => { if (!r.ok) throw new Error('rand ' + r.status); return r.json(); }).then((j) => {
+    const dec = (rs) => rs.map((q) => { const o = []; let x = 0, y = 0; for (let i = 0; i < q.length; i += 2) { x += q[i]; y += q[i + 1]; o.push([y / 1e4, x / 1e4]); } return o; });
+    // rõnga lõigud, mis jooksevad mööda andmete lõikekohta, ei ole rannajoon
+    const lines = (rs) => rs.flatMap((ring) => {
+      const out = []; let cur = [ring[0]];
+      for (let i = 1; i < ring.length; i++) {
+        const a = ring[i - 1], b = ring[i];
+        if ((a[0] === b[0] && j.edges.lat.includes(a[0])) || (a[1] === b[1] && j.edges.lon.includes(a[1]))) { if (cur.length > 1) out.push(cur); cur = [b]; } else cur.push(b);
+      }
+      if (cur.length > 1) out.push(cur);
+      return out;
+    });
+    const land = [...dec(j.land), ...dec(j.wide)], lakes = [...dec(j.lakes), ...dec(j.widelakes)];
+    // kaugelt vaates jäävad pisisaared ja väikesed järved välja (muidu on rannik üks tume segadus)
+    const big = (ls, deg) => ls.filter((l) => { let a = 99, b = -99, c = 99, d = -99; for (const [y, x] of l) { a = Math.min(a, y); b = Math.max(b, y); c = Math.min(c, x); d = Math.max(d, x); } return Math.max(b - a, (d - c) / 2) > deg; });
+    const coast = lines(land), shores = lines(lakes);
+    return { seams: dec(j.seams), land, lakes, coast, shores, coastBig: big(coast, 0.05), shoresBig: big(shores, 0.18), roads: dec(j.roads), roads2: dec(j.roads2) };
+  }).catch((e) => { geoP = null; throw e; });
+  return geoP;
+}
+const PLACES = [['Tallinn', 59.437, 24.745, 0], ['Helsinki', 60.170, 24.941, 0], ['Tartu', 58.378, 26.729, 0], ['Pärnu', 58.386, 24.500, 0], ['Riia', 56.949, 24.105, 0], ['Stockholm', 59.329, 18.069, 0], ['Turu', 60.452, 22.267, 0], ['Peterburi', 59.939, 30.316, 0],
+  ['Narva', 59.377, 28.190, 7], ['Haapsalu', 58.943, 23.541, 7], ['Kuressaare', 58.253, 22.485, 7], ['Kärdla', 58.998, 22.749, 7], ['Viljandi', 58.364, 25.590, 7], ['Rakvere', 59.346, 26.356, 7], ['Võru', 57.834, 27.019, 7], ['Valga', 57.777, 26.047, 7],
+  ['Paldiski', 59.357, 24.053, 8], ['Paide', 58.886, 25.557, 8], ['Rapla', 59.008, 24.793, 8], ['Loksa', 59.582, 25.722, 8], ['Kunda', 59.500, 26.540, 8], ['Virtsu', 58.575, 23.512, 8], ['Häädemeeste', 58.078, 24.497, 8], ['Orissaare', 58.561, 23.083, 8],
+  ['Keila', 59.304, 24.414, 9], ['Maardu', 59.477, 25.025, 9], ['Saue', 59.323, 24.551, 9], ['Kehra', 59.336, 25.331, 9], ['Käina', 58.829, 22.782, 9], ['Lihula', 58.691, 23.844, 9]];
+/** Joonistab maa, teed ja rannajoone kaardile m. full = ka teed ja linnanimed. */
+function addGeo(m, full = true) {
+  if (!m.getPane('land')) for (const [n, z] of [['land', 160], ['coast', 210], ['places', 220]]) { const p = m.createPane(n); p.style.zIndex = z; p.style.pointerEvents = 'none'; }
+  return loadGeo().then((G) => {
+    if (!m.getPane('coast')) return null;
+    const dark = isDark(), opt = (pane) => ({ renderer: L.canvas({ pane, padding: 0.4 }), interactive: false });
+    const lo = opt('land'), co = opt('coast'), out = {};
+    if (full) {
+      const fill = { ...lo, stroke: false, fillRule: 'evenodd' };
+      // lainete kihil on maa kinni kaetud, mujal ainult õrn toon
+      out.land = L.polygon([...G.land, ...G.lakes], fill); out.solid = L.polygon([...G.land], fill);
+      out.seams = L.polyline(G.seams, { ...lo, lineCap: 'butt' }).addTo(m);
+      const rc = dark ? '#9AA7B4' : '#6B7178';
+      L.polyline(G.roads, { ...co, color: rc, weight: 1, opacity: 0.6 }).addTo(m);
+      out.roads2 = L.polyline(G.roads2, { ...co, color: rc, weight: 0.8, opacity: 0.45 });
+      out.labels = L.layerGroup().addTo(m);
+    }
+    const shore = L.polyline([], { ...co, color: dark ? '#8FB4E8' : '#2B5C9E', weight: 1, opacity: 0.9 }).addTo(m);
+    const coast = L.polyline([], { ...co, color: dark ? '#E8EEF4' : '#0B1B3A', weight: 1.4, opacity: dark ? 0.85 : 1 }).addTo(m);
+    let far = null;
+    out.update = () => {
+      const z = m.getZoom();
+      if (far !== z < 8) { far = z < 8; coast.setLatLngs(far ? G.coastBig : G.coast); shore.setLatLngs(far ? G.shoresBig : G.shores); }
+      coast.setStyle({ weight: z < 7 ? 0.8 : z < 9 ? 1.2 : 1.6 }); shore.setStyle({ weight: z < 8 ? 0.7 : 1.1 });
+      if (!full) return;
+      const wave = view.mapLayer === 'wave';
+      for (const [l, on] of [[out.land, !wave], [out.solid, wave], [out.roads2, z >= 8]]) if (on !== m.hasLayer(l)) on ? l.addTo(m) : l.remove();
+      (wave ? out.solid : out.land).setStyle(wave ? { fillColor: dark ? '#1B2027' : '#F1F2F2', fillOpacity: 1 } : { fillColor: dark ? '#000' : '#26323D', fillOpacity: dark ? 0.32 : 0.09 });
+      out.seams.setStyle(wave ? { color: dark ? '#1B2027' : '#F1F2F2', weight: 2, opacity: 1 } : { color: dark ? '#000' : '#26323D', weight: 1, opacity: dark ? 0.12 : 0.04 });
+      out.labels.clearLayers();
+      for (const [n, la, lon, mz] of PLACES) if (z >= mz && z >= 5.5) L.marker([la, lon], { pane: 'places', interactive: false, keyboard: false, icon: L.divIcon({ html: `<span class="plc${mz ? '' : ' big'}">${n}</span>`, className: '', iconSize: [0, 0] }) }).addTo(out.labels);
+    };
+    out.update();
+    return out;
+  });
 }
 
 function renderMap() {
@@ -814,36 +887,13 @@ function renderMap() {
   const mkPane = (name, z) => { const p = map.createPane(name); p.style.zIndex = z; p.style.pointerEvents = 'none'; return p; };
   const field = L.DomUtil.create('canvas', 'wcanvas', mkPane('field', 150));
   const parts = L.DomUtil.create('canvas', 'wcanvas', mkPane('parts', 450));
-  const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', className: 'mono', crossOrigin: 'anonymous' }).addTo(map);
-  // Meremask: kaardi aluskihi merevärv (#AAD3DF) ütleb, kus on vesi – lained ainult seal.
-  let mask = null;
-  const buildMask = () => {
-    const el = document.getElementById('map'), W = el.clientWidth, H = el.clientHeight, box = el.getBoundingClientRect();
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const cx = cv.getContext('2d', { willReadFrequently: true });
-    try {
-      for (const img of el.querySelectorAll('img.leaflet-tile-loaded')) {
-        const r = img.getBoundingClientRect();
-        if (r.right < box.left || r.left > box.right || r.bottom < box.top || r.top > box.bottom) continue;
-        cx.drawImage(img, r.left - box.left, r.top - box.top, r.width, r.height);
-      }
-      mask = { W, H, d: cx.getImageData(0, 0, W, H).data };
-    } catch (e) { mask = null; }
-  };
-  const water = (x, y) => {
-    if (!mask) return true;
-    // vesi = keskpunkt ja vähemalt 3 naabrit 4 px kaugusel on merevärvi (jõed ja kraavid on kitsamad)
-    const isW = (px, py) => {
-      px = Math.max(0, Math.min(mask.W - 1, Math.round(px))); py = Math.max(0, Math.min(mask.H - 1, Math.round(py)));
-      const k = (py * mask.W + px) * 4, d = mask.d;
-      return Math.abs(d[k] - 170) < 16 && Math.abs(d[k + 1] - 211) < 16 && Math.abs(d[k + 2] - 223) < 16;
-    };
-    let n = 0;
-    for (const [dx, dy] of [[-4, 0], [4, 0], [0, -4], [0, 4], [0, 0]]) if (isW(x + dx, y + dy)) n++;
-    return n >= 4;
-  };
-  let mt;
-  tiles.on('load tileload', () => { if (view.mapLayer !== 'wave') return; clearTimeout(mt); mt = setTimeout(() => { buildMask(); drawField(); }, 120); });
+  // tänavakaart tuleb nähtavale alles päris lähedal; kaugemal piisab oma aluskaardist
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { className: 'mono', minZoom: 11 }).addTo(map);
+  map.attributionControl.setPrefix(false).addAttribution('© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>');
+  if (matchMedia('(hover: hover)').matches) L.control.zoom({ position: 'topleft', zoomInTitle: 'Suurenda', zoomOutTitle: 'Vähenda' }).addTo(map);
+  let geo = null;
+  const thisMap = map;
+  addGeo(map).then((g) => { if (map === thisMap) geo = g; }).catch(() => {});
   map.invalidateSize();
   const fs = view.focusSpot && DATA.spots.find((x) => x.name === view.focusSpot);
   if (fs) { map.setView([fs.lat, fs.lon], 10); view.focusSpot = null; }
@@ -861,15 +911,13 @@ function renderMap() {
     ctx.clearRect(0, 0, field.width, field.height);
     const isWave = layer === 'wave', gw = wideGrid(isWave);
     if (!g && !gw) return;
-    if (isWave) buildMask();
-    const key = LAYERS[layer].key, cell = isWave ? 3 : 5;
+    const key = LAYERS[layer].key, cell = 5;
     const w = Math.ceil(field.width / cell), h = Math.ceil(field.height / cell);
     const o = document.createElement('canvas'); o.width = w; o.height = h;
     const oc = o.getContext('2d'), img = oc.createImageData(w, h);
     let drawn = 0;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const ll = map.containerPointToLatLng([x * cell + cell / 2, y * cell + cell / 2]);
-      if (isWave && !water(x * cell + cell / 2, y * cell + cell / 2)) continue;
       let v = samp(g, gw, key, ll.lat, ll.lng, isWave);
       if (v == null) continue;
       let alpha = 235;
@@ -886,6 +934,7 @@ function renderMap() {
     ctx.drawImage(o, 0, 0, w * cell, h * cell);
     pctx.clearRect(0, 0, parts.width, parts.height);
   };
+  const light = !isDark();
   const loop = () => {
     raf = requestAnimationFrame(loop);
     const g = grids[view.mapModel];
@@ -894,9 +943,9 @@ function renderMap() {
     if (view.mapLayer !== 'wind' && view.mapLayer !== 'gust') { if (!pctx.cleared) { pctx.clearRect(0, 0, W, H); pctx.cleared = true; } return; }
     pctx.cleared = false;
     pctx.globalCompositeOperation = 'destination-out';
-    pctx.fillStyle = 'rgba(0,0,0,0.10)'; pctx.fillRect(0, 0, W, H);
+    pctx.fillStyle = light ? 'rgba(0,0,0,0.16)' : 'rgba(0,0,0,0.10)'; pctx.fillRect(0, 0, W, H);
     pctx.globalCompositeOperation = 'source-over';
-    pctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    pctx.strokeStyle = light ? 'rgba(16,52,78,0.62)' : 'rgba(255,255,255,0.9)';
     pctx.lineWidth = 1.1; pctx.beginPath();
     // sisse suumides kiireneb vähem (muidu lähedalt vaadates tormavad jooned liiga kiiresti)
     const k = 0.08 * Math.pow(1.1, map.getZoom() - 7);
@@ -912,6 +961,7 @@ function renderMap() {
   map.on('zoomstart', () => { field.style.opacity = 0; parts.style.opacity = 0; });
   map.on('movestart', () => { parts.style.opacity = 0; });
   map.on('moveend zoomend', show);
+  map.on('zoomend', () => geo && geo.update());
   map.on('resize', () => { size(); show(); });
 
   // spotid ja puudutuspunkt
@@ -940,12 +990,12 @@ function renderMap() {
       const wv = samp(wg, grids.wide, 'w', lat, lng);
       const u = samp(wg, grids.wide, 'u', lat, lng), vv = samp(wg, grids.wide, 'v', lat, lng);
       const dir = u == null ? null : (Math.atan2(-u, -vv) / RAD + 360) % 360;
-      const extra = view.mapLayer === 'wind' || view.mapLayer === 'gust' ? '' : `<em>${arrow(dir, 11, '#fff')} ${fw(wv)}</em>`;
+      const extra = view.mapLayer === 'wind' || view.mapLayer === 'gust' ? '' : `<em>${arrow(dir, 11, '#0E1A24')} ${fw(wv)}</em>`;
       // tuule ja puhangute kihil kohe vahemik tuul–puhang, nagu spotikaartidel
       const windy = view.mapLayer === 'wind' || view.mapLayer === 'gust', gg = samp(wg, grids.wide, 'g', lat, lng);
       const val = windy && wv != null && gg != null ? `${fw(wv)}${fw(gg) !== fw(wv) ? `–${fw(gg)}` : ''} <small>${U()}</small>` : fmtLayer(view.mapLayer, v);
-      const html = `<div class="pick"><div class="pb">${view.mapLayer === 'wind' || view.mapLayer === 'gust' ? arrow(dir, 13, '#fff') : ''}<b>${val}</b>${extra}</div><div class="pdot"></div></div>`;
-      L.marker([lat, lng], { icon: L.divIcon({ html, className: '', iconSize: [120, 52], iconAnchor: [60, 52] }), interactive: false, zIndexOffset: 2000 }).addTo(layer);
+      const html = `<div class="pick"><div class="pb">${view.mapLayer === 'wind' || view.mapLayer === 'gust' ? arrow(dir, 13, '#0E1A24') : ''}<b>${val}</b>${extra}<i>${dir == null ? '' : `${Math.round(dir) % 360}° · `}${MAP_MODELS[view.mapModel][0]}</i></div><div class="pdot"></div></div>`;
+      L.marker([lat, lng], { icon: L.divIcon({ html, className: '', iconSize: [140, 68], iconAnchor: [70, 68] }), interactive: false, zIndexOffset: 2000 }).addTo(layer);
     }
   };
   map.on('click', (e) => { view.pick = e.latlng; view.mapSpot = null; drawPins(); drawSheet(); });
@@ -1030,7 +1080,7 @@ function renderMap() {
     view.playT = setInterval(() => setHour(view.mapHour >= maxH() ? 0 : view.mapHour + 1), 450);
   };
 
-  view.mapRefresh = () => { document.querySelector('.mapwrap')?.setAttribute('data-layer', view.mapLayer); drawTime(); drawPins(); drawSheet(); show(); };
+  view.mapRefresh = () => { document.querySelector('.mapwrap')?.setAttribute('data-layer', view.mapLayer); if (geo) geo.update(); drawTime(); drawPins(); drawSheet(); show(); };
   document.getElementById('q').addEventListener('change', (e) => {
     const s = DATA.spots.find((x) => x.name.toLowerCase() === e.target.value.trim().toLowerCase());
     if (s) { view.mapSpot = s.name; view.pick = null; map.flyTo([s.lat, s.lon], 10); drawPins(); drawSheet(); e.target.value = ''; e.target.blur(); }
